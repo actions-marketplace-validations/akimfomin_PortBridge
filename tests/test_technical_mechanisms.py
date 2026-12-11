@@ -41,6 +41,39 @@ class TechnicalMechanismTests(unittest.TestCase):
         self.assertIn((canonical_url(source["url"]), 0.92, "shared_mechanism", ["pipeline-cache/device-identity"]), hits)
         self.assertNotIn(canonical_url(decoy["url"]), [url for url, _, basis, _ in hits if basis == "shared_mechanism"])
 
+    def test_allocator_fence_mechanism_is_visible_even_with_older_saved_tags(self):
+        origin = observation("xbox2windows", 3196, "Reset the window presenter's allocator only after its fence is reached")
+        source = observation("xcl", 3062, "A sparse list still in flight after its bounded wait is held, not reset")
+        source["metadata"]["technical"]["mechanisms"] = []
+        origin["metadata"]["technical"]["mechanisms"] = []
+        other_wait = observation("other", 1, "Skip a stale readback when its fence did not complete")
+        generic_allocator = observation("generic", 2, "Reset a CPU heap allocator when the fence observer changes")
+        index = RelatedIndex([origin, source, other_wait, generic_allocator])
+        found = {url: (basis, reasons) for url, _, basis, reasons in index.candidates(canonical_url(origin["url"]))}
+        self.assertEqual(found[canonical_url(source["url"])],
+                         ("shared_mechanism", ["command-allocator/fence-gated-reuse"]))
+        self.assertNotIn("command-allocator/fence-gated-reuse", index.mechanisms[canonical_url(other_wait["url"])])
+        self.assertNotIn("command-allocator/fence-gated-reuse", index.mechanisms[canonical_url(generic_allocator["url"])])
+
+    def test_allocator_reset_and_completion_have_to_be_in_one_clause(self):
+        self.assertEqual(mechanisms("Reset command allocators. An unrelated queue has a fence."),
+                         set())
+
+    def test_on_demand_readback_outweighs_generic_page_copy_terms(self):
+        origin = observation("one", 574, "Lazy GPU readback on guarded title pages",
+                             "Guard aliased pages instead of copying them each submission.")
+        source = observation("two", 5434, "Download GPU-written images when the CPU reads them", old=True)
+        peer = observation("three", 59, "Opt-in VEH lazy GPU-to-CPU copy-back")
+        decoy = observation("four", 1, "Guard aliased CPU copy pages instead of copying them each submission")
+        matches = RelatedIndex([origin, source, peer, decoy]).matches({}, origin=canonical_url(origin["url"]))
+        self.assertEqual({row["right"]["url"] for row in matches[:2]}, {source["url"], peer["url"]})
+        self.assertTrue(all(row["state"] == "suggested" for row in matches))
+        self.assertNotIn("gpu-readback/cpu-observation", matches[-1]["reason"])
+
+    def test_batched_readback_without_a_consumer_is_not_on_demand(self):
+        self.assertNotIn("gpu-readback/cpu-observation",
+                         mechanisms("Batch GPU readbacks when the frame ends. The CPU later reads logs."))
+
     def test_distinguishes_shared_errors_from_a_specific_match_without_a_citation(self):
         signal = ("vk_error_device_lost",)
         origin = observation("target", 1, "Guard aliased pages instead of copying them each submission", signals=signal)

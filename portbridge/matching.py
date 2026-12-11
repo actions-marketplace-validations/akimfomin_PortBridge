@@ -5,10 +5,11 @@ from math import log, sqrt
 import re
 from urllib.parse import urlsplit
 
-from .technical_mechanisms import DIAGNOSTIC, RULES, mechanisms
+from .technical_mechanisms import DIAGNOSTIC, RULES, SPECIFIC_MECHANISMS, mechanisms
 
 
 WORDS = re.compile(r"[^\W_]+")
+FULL_REVISION = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}", re.I)
 ISA_OPCODE = re.compile(
     r"\b(?:ds_(?:nop|append|consume|[a-z][a-z0-9]*(?:_[a-z0-9]+){1,6})|"
     r"image_(?:sample|gather4|load|store|atomic)(?:_[a-z0-9]+){1,6}|"
@@ -117,7 +118,11 @@ def subject_kind(title):
 def source_revision(row):
     metadata = row["metadata"]
     value = metadata.get("sha") or metadata.get("head_sha")
-    return value.lower() if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{40,64}", value) else None
+    if not value and row.get("kind") == "commit":
+        parent, _, commit = urlsplit(row.get("url", "")).path.rstrip("/").rpartition("/")
+        if parent.endswith("/commit"):
+            value = commit
+    return value.lower() if isinstance(value, str) and FULL_REVISION.fullmatch(value) else None
 
 
 def revision_checked_at(row):
@@ -145,8 +150,9 @@ class RelatedIndex:
             self.signals[url] = ({value.casefold() for value in technical.get("signals", [])}
                                  | {word for word in self.titles[url] if ISA_OPCODE.fullmatch(word)})
             saved = technical.get("mechanisms")
-            names = ({name for name in saved if isinstance(name, str) and name in RULES}
-                     if isinstance(saved, list) else mechanisms(row["title"]))
+            names = mechanisms(row["title"])
+            if isinstance(saved, list):
+                names.update(name for name in saved if isinstance(name, str) and name in RULES)
             self.mechanisms[url] = names
             for name in names:
                 self.mechanism_postings[name].add(url)
@@ -202,7 +208,9 @@ class RelatedIndex:
                 continue
             shared_mechanisms = possible_mechanisms & self.mechanisms[other]
             if shared_mechanisms and self.kinds[url] == "implementation":
-                yield other, 0.91 + 0.01 * min(len(shared_mechanisms), 3), "shared_mechanism", sorted(shared_mechanisms)[:6]
+                score = (0.96 if shared_mechanisms & SPECIFIC_MECHANISMS
+                         else 0.91 + 0.01 * min(len(shared_mechanisms), 3))
+                yield other, score, "shared_mechanism", sorted(shared_mechanisms)[:6]
                 continue
             shared = self.subjects[url] & self.subjects[other] & self.weight.keys()
             specific = shared - GENERAL_SOURCE_TERMS

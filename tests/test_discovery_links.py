@@ -40,6 +40,27 @@ class DiscoveryLinkTests(CatalogFixture):
                ["irrelevant"] * 48 + ["vkqueuesubmit"]}}}
         self.assertEqual(subject(old), "vkqueuesubmit")
 
+    def test_gpu_timing_subject_uses_one_lookup_from_a_plain_url(self):
+        for entry in (
+            metadata("", title="GPU_TIMING names commands under light DRED"),
+            metadata("Enable VICTORY_GPU_TIMING for the test."),
+            metadata("Compare GPU timing between runs."),
+        ):
+            with self.subTest(entry=entry):
+                row = _item(entry, "pr", self.project, {})
+                self.assertEqual(subject(row), "gpu timing")
+        self.assertEqual(subject(_item(metadata("Compare timings"), "pr", self.project, {})), "")
+        data = metadata("", title="GPU_TIMING names commands under light DRED")
+        with patch("portbridge.github._Sync._request", side_effect=[
+            (data, {}),
+            ({"items": [{"html_url": EXTERNAL, "state": "closed", "title": "GPU timing"}]}, {}),
+        ]) as request:
+            report = search_link(self.catalog, PR)
+        self.assertEqual([call.args[1] for call in request.call_args_list], ["core", "search"])
+        self.assertIn('"gpu timing"', parse_qs(urlsplit(request.call_args.args[0]).query)["q"][0])
+        self.assertEqual((report["subject"], report["lookups"]), ("gpu timing", 1))
+        self.assertEqual(report["top5"][0]["url"], EXTERNAL)
+
     def test_extraction_is_bounded_and_does_not_retain_prose_or_url_symbols(self):
         body = "https://example.org/vkSecretCall no raw-private-prose D3D12_TILE_RANGE_FLAG_NULL via UpdateTileMappings"
         sig = _technical(metadata(body), [], {})
@@ -73,6 +94,23 @@ class DiscoveryLinkTests(CatalogFixture):
                          ["https://github.com/ProjectLeonida/mandy/pull/23"])
         self.assertFalse(lookup_plan([row], {self.project["repo"].lower()}))
         self.assertEqual(discover(origin_url=PR, index=cached_index(self.catalog))["subject"], result["subject"])
+
+    def test_explicit_issue_uses_the_issue_endpoint_and_same_lookup_budget(self):
+        url = PR.replace("/pull/", "/issues/")
+        issue = metadata("Host failed while calling vkQueueSubmit")
+        issue.pop("head")
+        with patch("portbridge.github._Sync._request", side_effect=[
+            (issue, {}),
+            ({"items": [{"html_url": EXTERNAL, "state": "open", "title": "Queue ordering"}]}, {}),
+        ]) as request:
+            first = search_link(self.catalog, url + "/")
+            repeat = search_link(self.catalog, url)
+        self.assertEqual([call.args[1] for call in request.call_args_list], ["core", "search"])
+        self.assertTrue(request.call_args_list[0].args[0].endswith("/issues/71"))
+        self.assertEqual((first["url"], first["subject"], first["revision"]), (url, "vkqueuesubmit", None))
+        self.assertEqual((first["lookups"], repeat["lookups"], repeat["cache_hits"]), (1, 0, 1))
+        self.assertEqual(first["top5"][0]["url"], EXTERNAL)
+        self.assertEqual(self.catalog.observations(kind="issue")[0]["url"], url)
 
     def test_revised_cueless_source_clears_saved_hits_even_before_a_new_search(self):
         with patch("portbridge.github._Sync._request", side_effect=[

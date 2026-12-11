@@ -15,7 +15,7 @@ class LabTest(CatalogFixture):
     def test_tasks_pin_public_sources_and_track_evidence_separately(self):
         payload = build_lab()
         tasks = {task["id"]: task for task in payload["tasks"]}
-        self.assertEqual([task["priority"] for task in tasks.values()], list(range(1, 17)))
+        self.assertEqual([task["priority"] for task in tasks.values()], list(range(1, 19)))
         combined = tasks["pb-9-continued-first-frame"]
         self.assertEqual((combined["status"], combined["evidence_stage"], combined["adoption"]),
                          ("awaiting_review", "reviewed_gpu", "pending"))
@@ -71,6 +71,15 @@ class LabTest(CatalogFixture):
         self.assertEqual(handoff["procedure_url"], f"{repository}/blob/{head}/tests/vulkan-handoff/README.md")
         self.assertEqual(handoff["result_url"], f"{repository}/issues/15")
         self.assertEqual(handoff["evidence_url"], f"{repository}/pull/12#issuecomment-7142089405")
+        midpoint = tasks["xbox2windows-3220-exp2-rounding"]
+        self.assertEqual(midpoint["result_url"], "https://github.com/akimfomin/PortBridge/issues/155")
+        self.assertEqual(midpoint["revisions"][0]["sha"], "eceb81af87456a1e887738c78c1ceee05c8d02f5")
+        self.assertEqual(midpoint["report_cases"], ["native-adapter", "input-11c5", "input-a86d",
+                                                  "input-36b6", "input-b8a5"])
+        derivatives = tasks["xbox2windows-3255-implicit-derivatives"]
+        self.assertEqual(derivatives["source_url"], derivatives["revisions"][0]["url"])
+        self.assertEqual(derivatives["revisions"][0]["sha"], "0fe4cebcbc78f6b020a95f6df8f1ff0e9c3ffc86")
+        self.assertEqual((derivatives["status"], derivatives["equipment"]), ("needs_run", ["amd"]))
         for task in tasks.values():
             self.assertEqual(task["adoption"], "pending")
             self.assertTrue(task["steps"] and task["expected"] and task["report"])
@@ -89,12 +98,14 @@ class LabTest(CatalogFixture):
                          ["continued-511-repeated-draw",
                           "anyxboxx-147-native-wave64-gather", "framelab-12-vulkan-handoff", "xcl-2126-scratch-coverage",
                           "anyxboxx-133-native-fma", "portbridge-subgroup-wave64", "xcl-87-wave32-carry",
-                          "xcl-87-ssa-projection", "anyxboxx-84-gfx103x-pack"])
+                          "xcl-87-ssa-projection", "anyxboxx-84-gfx103x-pack", "xbox2windows-3220-exp2-rounding",
+                          "xbox2windows-3255-implicit-derivatives"])
         self.assertEqual(amd, build_lab(equipment="amd", status="needs_run"))
         self.assertEqual([task["id"] for task in build_lab(status="blocked")["tasks"]], ["pb-9-reforge-present"])
-        self.assertEqual(len(payload["tasks"]), 16)
+        self.assertEqual(len(payload["tasks"]), 18)
         self.assertEqual([task["id"] for task in build_lab(equipment="intel")["tasks"]],
-                         ["xcl-2126-scratch-coverage", "xcl-87-wave32-carry", "xcl-87-ssa-projection"])
+                         ["xcl-2126-scratch-coverage", "xcl-87-wave32-carry", "xcl-87-ssa-projection",
+                          "xbox2windows-3220-exp2-rounding"])
         self.assertEqual(len(build_lab(equipment="nvidia", status="awaiting_review")["tasks"]), 1)
         self.assertEqual([task["id"] for task in build_lab(equipment="cpu", status="needs_run")["tasks"]],
                          ["scarlett-commons-continued-add-basic"])

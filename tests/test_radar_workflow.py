@@ -10,12 +10,12 @@ from portbridge.community import filter_impact, people
 from portbridge.exchange import Conflict, Exchange, PermissionDenied
 from portbridge.export import export
 from portbridge.github import Unavailable
-from portbridge.lab import build_lab
+from portbridge.lab import TASKS, build_lab
 from portbridge.lab_workflow import apply, dashboard
 from portbridge.mcp import PortBridgeMCP
 from portbridge.preflight import preflight
 from portbridge.radar_scan import classify, refresh
-from portbridge.radar_store import radar_view, recent, timestamp
+from portbridge.radar_store import filter_findings, radar_view, recent, timestamp
 from test_portbridge import CatalogFixture
 
 LEFT = "https://github.com/LooperSalty/AnyXboxX/pull/9991"
@@ -24,6 +24,19 @@ NOW = int(datetime.now(timezone.utc).timestamp())
 
 
 class RadarWorkflowTest(CatalogFixture):
+    def test_public_finding_comment_lookup_uses_exact_receipt(self):
+        legacy = "https://github.com/ivall/xcl/pull/1144"
+        current = "https://github.com/xcl-dev/xcl/pull/1144"
+        rows = [
+            {"origin": legacy, "peer": LEFT, "source_url": current + "#issuecomment-1"},
+            {"origin": legacy, "peer": LEFT, "source_url": legacy + "#issuecomment-2",
+             "review_url": current + "#issuecomment-4"},
+        ]
+        self.assertEqual(filter_findings(rows, url=current), rows)
+        self.assertEqual(filter_findings(rows, url=current + "#issuecomment-2"), rows[1:])
+        self.assertEqual(filter_findings(rows, url=current + "#issuecomment-4"), rows[1:])
+        self.assertEqual(filter_findings(rows, url=current + "#issuecomment-9"), [])
+
     def setUp(self):
         super().setUp()
         self.exchange = Exchange(self.workspace / "authorization.sqlite3")
@@ -62,7 +75,8 @@ class RadarWorkflowTest(CatalogFixture):
                         note="Independent review fixture",checked_artifact=True,**kwargs)
 
     def test_existing_lab_and_real_output_paths_preserved(self):
-        self.assertEqual(len(build_lab(self.catalog)["tasks"]),17)
+        self.assertEqual({card["id"] for card in build_lab(self.catalog)["tasks"]},
+                         {card["id"] for card in TASKS} | {self.task})
         task = build_lab(self.catalog,task=self.task,kind="source-only",os="Windows")["tasks"][0]
         self.assertEqual(task["workflow_state"],"draft")
         self.assertTrue(task["prompt"] and task["criteria"]["skip"])

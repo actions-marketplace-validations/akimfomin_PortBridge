@@ -8,7 +8,7 @@ PortBridge connects public issues, pull requests, and test results across projec
 
 ## Try PortBridge on one pull request
 
-[Share a public PR URL and receiving commit](https://github.com/akimfomin/PortBridge/issues/98), or give the same link to your agent to run the check yourself. Volunteers can [take one current Test Lab task](https://github.com/akimfomin/PortBridge/issues/98#issuecomment-7206391931) and reply with an aggregate result.
+[Open a request for one public PR](https://github.com/akimfomin/PortBridge/issues/new?template=pr-check.yml), or give your agent the PR link to search yourself. Include the full target commit if you are checking a transfer. Volunteers can [take one current Test Lab task](https://akimfomin.github.io/PortBridge/#/lab) and reply with an aggregate result.
 
 A repository maintainer can enable the [read-only GitHub check](docs/GITHUB-ACTION.md) to see earlier work or the reason for an empty result directly in a PR. The M5–M6 pilot welcomes one concrete technical decision at a time. [Agent setup](docs/MCP.md) · [Partner feed](API.en.md) · [Measured outcomes and open limits](https://github.com/akimfomin/PortBridge/blob/audit/review/audit/LATEST.md)
 
@@ -19,6 +19,8 @@ In the Continued pilot, two contributors used the team’s own diagnostics to ch
 ## Discovery
 
 Search for earlier implementations from other projects using an error, GPU instruction, API symbol or a known issue or PR link. Results include the source revision, compatibility limits, license and a proposed check. [Try it locally](docs/QUICKSTART.md#try-discovery-locally)
+
+Paste a full commit SHA into GitHub Sources or pass it to `python -m portbridge.preflight --q <SHA>` to find recorded revisions. A revision missing from the snapshot may still exist on GitHub.
 
 ## People and Impact
 
@@ -38,12 +40,13 @@ The public projections link technical work to its sources and distinguish contri
 | Try PortBridge in your repository | Check one open PR for prior work, then see if a collaborator can reuse a result. [Pilot for maintainers](docs/AGENT-PROMPT.md#try-portbridge-in-your-repository) |
 | Suggest a project, a missing link, or a search improvement | Open the [feedback form](https://github.com/akimfomin/PortBridge/issues/new?template=idea.yml). |
 
-## Start from a pull request
+## Start from a GitHub link
 
-From this checkout, give Discovery the public GitHub PR URL. It reads the PR metadata and makes at most one external search lookup. The result shows the selected technical subject, up to five source links and an explanation when the search is empty or unavailable.
+From this checkout, give Discovery a public GitHub issue or pull request URL. It reads the public metadata and makes at most one external search lookup. The result shows the selected technical subject, up to five source links and an explanation when the search is empty or unavailable.
 
 ```sh
 python -m portbridge.discovery_scan --online --url https://github.com/LooperSalty/AnyXboxX/pull/429
+python -m portbridge.discovery_scan --online --url https://github.com/Marvisak/VIctory/issues/3618
 ```
 
 Inspect the linked evidence before applying a result. [Measured examples](audit/evidence/m52/assessment.md) · [Audit report](audit/LATEST.md)
